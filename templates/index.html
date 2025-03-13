@@ -110,14 +110,23 @@
                     contentType: 'application/json',
                     data: JSON.stringify({message: message}),
                     success: function(response) {
-                        $('#chat-container').append(`<p><strong>AI:</strong> ${response.answer}</p>`);
-                        $('#chat-container').scrollTop($('#chat-container')[0].scrollHeight);
+                        // $('#chat-container').append(`<p><strong>AI:</strong> ${response.answer}</p>`);
+                        $('#chat-container').append(`${response.answer}</p>`);
+                        scrollToBottom();  // 여기에 함수 호출 추가
                     },
                     error: function(xhr) {
                         alert('Error: ' + xhr.responseJSON.error);
                     }
                 });
             }
+        }
+
+        function scrollToBottom() {
+            const chatContainer = document.getElementById('chat-container');
+            chatContainer.scrollTo({
+                top: chatContainer.scrollHeight,
+                behavior: 'smooth'
+            });
         }
 
         $('#user-input').keypress(function(e) {
