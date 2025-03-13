@@ -13,15 +13,20 @@
         .progress-container { margin: 10px 0; }
         #progressBar { width: 300px; height: 20px; }
         #status { color: #666; margin-top: 5px; }
+        #pdf-list { margin-top: 20px; }
     </style>
 </head>
 <body>
-    <h1>조아이 Chat Agent</h1>
+    <h1>조아이 Multi-PDF Chat Agent</h1>
     <div class="progress-container">
         <input type="file" id="pdf-upload" accept=".pdf" multiple>
         <button onclick="uploadPDFs()">Upload PDFs</button>
         <progress id="progressBar" value="0" max="100"></progress>
         <div id="status">Ready to upload</div>
+    </div>
+    <div id="pdf-list">
+        <h3>Uploaded PDFs:</h3>
+        <ul id="pdf-files"></ul>
     </div>
     <div id="chat-container"></div>
     <input type="text" id="user-input" placeholder="Type your message...">
@@ -43,7 +48,6 @@
             const xhr = new XMLHttpRequest();
             xhr.open('POST', '/upload', true);
 
-            // 프로그래스바 초기화
             $('#progressBar').val(0);
             $('#status').text('Uploading... 0%');
 
@@ -51,7 +55,11 @@
                 if(e.lengthComputable) {
                     const percent = (e.loaded / e.total * 100).toFixed(1);
                     $('#progressBar').val(percent);
-                    $('#status').text(`업로드 중... ${percent}%`);
+                    $('#status').text(`Uploading... ${percent}%`);
+
+                    if (percent === "100.0") {
+                        $('#status').text(`Please wait for Processing...`);
+                    }
                 }
             };
 
@@ -59,25 +67,35 @@
                 if(xhr.status === 200) {
                     const response = JSON.parse(xhr.responseText);
                     $('#chat-container').append(`<p><strong>System:</strong> ${response.message}</p>`);
-                    $('#status').text('파일 업로드 완료! 데이터를 처리 중입니다. 잠시만 기다려주세요... 🐶');
+                    $('#status').text('Upload complete! Processing...');
                     
-                    // 처리 완료 시 프로그래스바 숨기기☃️
                     setTimeout(() => {
                         $('#progressBar').val(0);
-                        $('#status').text('데이터 처리 완료! 😎');
-                    }, 30 * 1000);
+                        $('#status').text('Processing completed!');
+                        updatePDFList();  // PDF 리스트 갱신
+                    }, 2000);
                 } else {
-                    $('#status').text('업로드 실패!');
+                    $('#status').text('Upload failed!');
                     alert('Error: ' + JSON.parse(xhr.responseText).error);
                 }
             };
 
             xhr.onerror = function() {
-                $('#status').text('업로드 실패!');
-                alert('업로드중에 에러가 발생했습니다. 😭');
+                $('#status').text('Upload failed!');
+                alert('An error occurred during upload.');
             };
 
             xhr.send(formData);
+        }
+
+        function updatePDFList() {
+            $.get('/pdf-list', function(data) {
+                const pdfList = $('#pdf-files');
+                pdfList.empty();
+                data.pdfs.forEach(function(pdf) {
+                    pdfList.append(`<li>${pdf}</li>`);
+                });
+            });
         }
 
         function sendMessage() {
@@ -92,7 +110,7 @@
                     contentType: 'application/json',
                     data: JSON.stringify({message: message}),
                     success: function(response) {
-                        $('#chat-container').append(`<p><strong>조AI:</strong> ${response.answer}</p>`);
+                        $('#chat-container').append(`<p><strong>AI:</strong> ${response.answer}</p>`);
                         $('#chat-container').scrollTop($('#chat-container')[0].scrollHeight);
                     },
                     error: function(xhr) {
@@ -107,6 +125,11 @@
                 sendMessage();
                 return false;
             }
+        });
+
+        // 페이지 로드 시 PDF 리스트 초기화
+        $(document).ready(function() {
+            updatePDFList();
         });
     </script>
 </body>

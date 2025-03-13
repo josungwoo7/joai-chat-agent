@@ -23,7 +23,10 @@ from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.chains import ConversationalRetrievalChain
 from langchain.chat_models import ChatOpenAI
 from langchain.memory import ConversationBufferMemory
+from langchain.prompts import PromptTemplate
 from flask import Flask, render_template, request, jsonify
+import re
+from better_profanity import profanity
 
 app = Flask(__name__)
 
@@ -56,13 +59,16 @@ def create_vectorstore(documents, persist_directory="./chroma_db"):
 conversation_chain = None
 vectorstore = None
 
+# 업로드된 PDF 파일 목록을 저장할 전역 변수
+uploaded_pdfs = []
+
 @app.route('/')
 def index():
     return render_template('index.html')
 
 @app.route('/upload', methods=['POST'])
 def upload_pdf():
-    global vectorstore
+    global vectorstore, uploaded_pdfs
     if 'files' not in request.files:
         return jsonify({"error": "No file part"}), 400
     
@@ -81,6 +87,7 @@ def upload_pdf():
             if text:
                 documents = split_text_into_documents(text)
                 all_documents.extend(documents)
+                uploaded_pdfs.append(file.filename)  # 파일 이름 저장
     
     if all_documents:
         # 모든 문서를 하나의 벡터스토어에 저장
@@ -88,6 +95,29 @@ def upload_pdf():
         return jsonify({"message": f"{len(files)} PDFs uploaded and processed successfully"}), 200
     
     return jsonify({"error": "No valid PDFs were processed"}), 400
+
+@app.route('/pdf-list', methods=['GET'])
+def get_pdf_list():
+    return jsonify({"pdfs": uploaded_pdfs})
+
+def is_inappropriate_question(question):
+    # 비속어 필터링
+    if profanity.contains_profanity(question):
+        return True
+    
+    # 특정 키워드나 패턴 체크
+    inappropriate_patterns = [
+        r'\b(섹스|폭력|자살|마약|키스)\b',  # 민감한 주제
+        r'\b(바보|멍청이|죽어|병신)\b',  # 모욕적인 표현
+        r'\b(http|www)\b',  # 링크
+        r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'  # 이메일 주소
+    ]
+    
+    for pattern in inappropriate_patterns:
+        if re.search(pattern, question, re.IGNORECASE):
+            return True
+    
+    return False
 
 def create_qa_chain(vectorstore):
     llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0.7)
@@ -99,13 +129,13 @@ def create_qa_chain(vectorstore):
     
     이 정보를 바탕으로 다음 질문에 답변해주세요: {question}
     만약 주어진 정보만으로 질문에 답변할 수 없다면, "죄송합니다. 제공된 정보만으로는 이 질문에 답변하기 어렵습니다."라고 대답해주세요.
+    또한, 부적절하거나 불쾌한 질문에 대해서는 "죄송합니다. 그런 질문에는 답변하기 어렵습니다."라고 대답해주세요.
 
-    AI: 네, 알겠습니다. 주어진 정보를 바탕으로 질문에 답변하겠습니다.
+    AI: 네, 알겠습니다. 주어진 정보를 바탕으로 적절한 질문에만 답변하겠습니다.
 
     Human: 좋습니다. 그럼 질문에 답변해주세요.
 
-    AI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 답변하겠습니다.
-
+    AI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 적절하게 답변하겠습니다.
     """
     
     PROMPT = PromptTemplate(
@@ -132,7 +162,10 @@ def chat():
     user_input = request.json.get('message')
     if not user_input:
         return jsonify({"error": "No message provided"}), 400
-    
+
+    if is_inappropriate_question(user_input):
+        return jsonify({"answer": "죄송합니다. 그런 질문에는 답변하기 어렵습니다."}), 200
+        
     if not conversation_chain:
         conversation_chain = create_qa_chain(vectorstore)
     
