@@ -1,0 +1,116 @@
+# API 키를 환경변수로 관리하기 위한 설정 파일
+from dotenv import load_dotenv
+
+# API 키 정보 로드
+load_dotenv()
+
+# LangSmith 추적을 설정합니다. https://smith.langchain.com
+# !pip install -qU langchain-teddynote
+from langchain_teddynote import logging
+
+# 프로젝트 이름을 입력합니다.
+logging.langsmith("jo-rag")
+
+
+# 필요한 라이브러리 설치
+# pip install pymupdf4llm langchain chromadb openai
+
+import os
+import pymupdf4llm
+from langchain.vectorstores import Chroma
+from langchain.embeddings.openai import OpenAIEmbeddings
+from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain.chains import ConversationalRetrievalChain
+from langchain.chat_models import ChatOpenAI
+from langchain.memory import ConversationBufferMemory
+from flask import Flask, render_template, request, jsonify
+
+app = Flask(__name__)
+
+# PDF 로드 및 텍스트 추출
+def load_pdf_to_text(pdf_path):
+    try:
+        md_data = pymupdf4llm.to_markdown(pdf_path, page_chunks=True)
+        if isinstance(md_data, list):
+            text = "\n\n".join([item.get("text", "") for item in md_data if isinstance(item, dict)])
+            return text
+        return md_data
+    except Exception as e:
+        print(f"❌ PDF 로드 중 오류 발생: {e}")
+        return None
+
+# 텍스트를 분할하여 문서화
+def split_text_into_documents(text):
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+    return text_splitter.create_documents([text])
+
+# 문서를 임베딩하고 벡터스토어에 저장
+def create_vectorstore(documents, persist_directory="./chroma_db"):
+    embeddings = OpenAIEmbeddings()
+    vectorstore = Chroma.from_documents(documents, embedding=embeddings, persist_directory=persist_directory)
+    vectorstore.persist()
+    print("✅ 벡터스토어 생성 및 저장 완료")
+    return vectorstore
+
+# 전역 변수로 conversation_chain 선언
+conversation_chain = None
+vectorstore = None
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/upload', methods=['POST'])
+def upload_pdf():
+    global vectorstore
+    if 'files' not in request.files:
+        return jsonify({"error": "No file part"}), 400
+    
+    files = request.files.getlist('files')
+    if not files or files[0].filename == '':
+        return jsonify({"error": "No selected file"}), 400
+    
+    all_documents = []
+    for file in files:
+        if file and file.filename.endswith('.pdf'):
+            pdf_path = os.path.join('./uploads', file.filename)
+            file.save(pdf_path)
+            
+            # PDF 처리
+            text = load_pdf_to_text(pdf_path)
+            if text:
+                documents = split_text_into_documents(text)
+                all_documents.extend(documents)
+    
+    if all_documents:
+        # 모든 문서를 하나의 벡터스토어에 저장
+        vectorstore = create_vectorstore(all_documents)
+        return jsonify({"message": f"{len(files)} PDFs uploaded and processed successfully"}), 200
+    
+    return jsonify({"error": "No valid PDFs were processed"}), 400
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    global conversation_chain, vectorstore
+    if not vectorstore:
+        return jsonify({"error": "Please upload PDFs first"}), 400
+    
+    user_input = request.json.get('message')
+    if not user_input:
+        return jsonify({"error": "No message provided"}), 400
+    
+    if not conversation_chain:
+        # 대화형 검색 체인 생성
+        llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0.7)
+        memory = ConversationBufferMemory(memory_key="chat_history", return_messages=True)
+        conversation_chain = ConversationalRetrievalChain.from_llm(
+            llm=llm,
+            retriever=vectorstore.as_retriever(search_kwargs={"k": 3}),
+            memory=memory
+        )
+    
+    response = conversation_chain({"question": user_input})
+    return jsonify({"answer": response['answer']})
+
+if __name__ == '__main__':
+    app.run(debug=True)
