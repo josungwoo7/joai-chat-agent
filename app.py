@@ -89,6 +89,40 @@ def upload_pdf():
     
     return jsonify({"error": "No valid PDFs were processed"}), 400
 
+def create_qa_chain(vectorstore):
+    llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0.7)
+    
+    # 사용자 정의 프롬프트 템플릿
+    prompt_template = """
+    Human: 다음은 PDF 문서에서 추출한 관련 정보입니다:
+    {context}
+    
+    이 정보를 바탕으로 다음 질문에 답변해주세요: {question}
+    만약 주어진 정보만으로 질문에 답변할 수 없다면, "죄송합니다. 제공된 정보만으로는 이 질문에 답변하기 어렵습니다."라고 대답해주세요.
+
+    AI: 네, 알겠습니다. 주어진 정보를 바탕으로 질문에 답변하겠습니다.
+
+    Human: 좋습니다. 그럼 질문에 답변해주세요.
+
+    AI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 답변하겠습니다.
+
+    """
+    
+    PROMPT = PromptTemplate(
+        template=prompt_template, input_variables=["context", "question"]
+    )
+    
+    memory = ConversationBufferMemory(memory_key="chat_history", return_messages=True)
+    
+    qa_chain = ConversationalRetrievalChain.from_llm(
+        llm=llm,
+        retriever=vectorstore.as_retriever(search_kwargs={"k": 3}),
+        memory=memory,
+        combine_docs_chain_kwargs={"prompt": PROMPT}
+    )
+    
+    return qa_chain
+
 @app.route('/chat', methods=['POST'])
 def chat():
     global conversation_chain, vectorstore
@@ -100,14 +134,7 @@ def chat():
         return jsonify({"error": "No message provided"}), 400
     
     if not conversation_chain:
-        # 대화형 검색 체인 생성
-        llm = ChatOpenAI(model="gpt-3.5-turbo", temperature=0.7)
-        memory = ConversationBufferMemory(memory_key="chat_history", return_messages=True)
-        conversation_chain = ConversationalRetrievalChain.from_llm(
-            llm=llm,
-            retriever=vectorstore.as_retriever(search_kwargs={"k": 3}),
-            memory=memory
-        )
+        conversation_chain = create_qa_chain(vectorstore)
     
     response = conversation_chain({"question": user_input})
     return jsonify({"answer": response['answer']})
