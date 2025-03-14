@@ -11,7 +11,6 @@ from langchain_teddynote import logging
 # 프로젝트 이름을 입력합니다.
 logging.langsmith("jo-rag")
 
-
 # 필요한 라이브러리 설치
 # pip install pymupdf4llm langchain chromadb openai
 
@@ -92,7 +91,8 @@ def upload_pdf():
     if all_documents:
         # 모든 문서를 하나의 벡터스토어에 저장
         vectorstore = create_vectorstore(all_documents)
-        return jsonify({"message": f"{len(files)} PDFs uploaded and processed successfully"}), 200
+        # return jsonify({"message": f"{len(files)} PDFs uploaded and processed successfully"}), 200
+        return jsonify({"message": f"{len(files)} PDF 문서가 처리되었습니다. 무엇이 궁금하신가요? 😃"}), 200
     
     return jsonify({"error": "No valid PDFs were processed"}), 400
 
@@ -102,8 +102,8 @@ def get_pdf_list():
 
 def is_inappropriate_question(question):
     # 비속어 필터링
-    if profanity.contains_profanity(question):
-        return True
+    # if profanity.contains_profanity(question):
+    #     return True
     
     # 특정 키워드나 패턴 체크
     inappropriate_patterns = [
@@ -145,6 +145,12 @@ def create_qa_chain(vectorstore):
     {context}
     
     이 정보를 바탕으로 다음 질문에 답변해주세요: {question}
+
+    당신은 회사의 HR 담당자입니다. 
+    상대방에게 회사의 규칙에 대한 내용을 상세하고 친절하게 알려주어야합니다.
+
+    줄바꿈을 통해서 보기 좋게 대답해주세요.
+
     부적절하거나 불쾌한 질문에 대해서는 "죄송합니다. 그런 질문에는 답변하기 어렵습니다."라고 대답해주세요.
 
     JOAI: 네, 알겠습니다. 주어진 정보를 바탕으로 적절한 질문에만 답변하겠습니다.
@@ -189,4 +195,4 @@ def chat():
     return jsonify({"answer": response['answer']})
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=True,port=5000,host='0.0.0.0')

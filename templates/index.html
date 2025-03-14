@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multi-PDF Chat Agent</title>
+    <title>조아이 Multi-PDF Chat Agent</title>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <style>
         body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
@@ -118,6 +118,7 @@
                         alert('Error: ' + xhr.responseJSON.error);
                     }
                 });
+                scrollToBottom();  // 여기에 함수 호출 추가
             }
         }
 
