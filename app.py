@@ -4,16 +4,6 @@ from dotenv import load_dotenv
 # API 키 정보 로드
 load_dotenv()
 
-# LangSmith 추적을 설정합니다. https://smith.langchain.com
-# !pip install -qU langchain-teddynote
-from langchain_teddynote import logging
-
-# 프로젝트 이름을 입력합니다.
-logging.langsmith("jo-rag")
-
-# 필요한 라이브러리 설치
-# pip install pymupdf4llm langchain chromadb openai
-
 import os
 import pymupdf4llm
 from langchain.vectorstores import Chroma
@@ -23,9 +13,12 @@ from langchain.chains import ConversationalRetrievalChain
 from langchain.chat_models import ChatOpenAI
 from langchain.memory import ConversationBufferMemory
 from langchain.prompts import PromptTemplate
-from flask import Flask, render_template, request, jsonify
+from langchain_community.embeddings import HuggingFaceEmbeddings
+from flask import Flask, render_template, request, jsonify, send_file
 import re
-from better_profanity import profanity
+import requests
+import io
+# from better_profanity import profanity
 
 app = Flask(__name__)
 
@@ -43,12 +36,18 @@ def load_pdf_to_text(pdf_path):
 
 # 텍스트를 분할하여 문서화
 def split_text_into_documents(text):
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+    # text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     return text_splitter.create_documents([text])
 
 # 문서를 임베딩하고 벡터스토어에 저장
 def create_vectorstore(documents, persist_directory="./chroma_db"):
-    embeddings = OpenAIEmbeddings()
+    # embeddings = OpenAIEmbeddings()
+
+    embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+                                       model_kwargs={'device': 'cpu'},
+                                       encode_kwargs={'normalize_embeddings': True})
+    
     vectorstore = Chroma.from_documents(documents, embedding=embeddings, persist_directory=persist_directory)
     vectorstore.persist()
     print("✅ 벡터스토어 생성 및 저장 완료")
@@ -60,6 +59,10 @@ vectorstore = None
 
 # 업로드된 PDF 파일 목록을 저장할 전역 변수
 uploaded_pdfs = []
+
+# ElevenLabs API 설정
+ELEVENLABS_API_KEY = os.getenv('ELEVENLABS_API_KEY')
+ELEVENLABS_VOICE_ID = "AW5wrnG1jVizOYY7R1Oo"  # 원하는 voice_id로 변경 가능
 
 @app.route('/')
 def index():
@@ -146,18 +149,18 @@ def create_qa_chain(vectorstore):
     
     이 정보를 바탕으로 다음 질문에 답변해주세요: {question}
 
-    당신은 회사의 HR 담당자입니다. 
-    상대방에게 회사의 규칙에 대한 내용을 상세하고 친절하게 알려주어야합니다.
-
-    줄바꿈을 통해서 보기 좋게 대답해주세요.
+    당신은 누빅스 회사의 담당자입니다.
+    누빅스는 탄소발자국, 원산지 이력, 재활용 비율 등 탄소중립을 위한 규제와 ESG규제 대응 플랫폼인 VCP-X 를 개발하고 서비스하는 회사입니다.
+    
+    상대방에게 PDF 문서의 내용을 상세하고 친절하게 알려주어야합니다.
 
     부적절하거나 불쾌한 질문에 대해서는 "죄송합니다. 그런 질문에는 답변하기 어렵습니다."라고 대답해주세요.
 
-    JOAI: 네, 알겠습니다. 주어진 정보를 바탕으로 적절한 질문에만 답변하겠습니다.
+    NUVIX AI: 네, 알겠습니다. 주어진 정보를 바탕으로 적절한 질문에만 답변하겠습니다.
 
     Human: 좋습니다. 그럼 질문에 답변해주세요.
 
-    JOAI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 적절하게 답변하겠습니다.
+    NUVIX AI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 적절하게 답변하겠습니다.
     """
     
     PROMPT = PromptTemplate(
@@ -175,6 +178,52 @@ def create_qa_chain(vectorstore):
     
     return qa_chain
 
+# 음성 변환 함수 추가
+def text_to_speech(text):
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}"
+    
+    headers = {
+        "Accept": "audio/mpeg",
+        "Content-Type": "application/json",
+        "xi-api-key": ELEVENLABS_API_KEY
+    }
+    
+    data = {
+        "text": text,
+        # "model_id": "eleven_multilingual_v2",
+        "model_id": "eleven_turbo_v2_5",
+        "voice_settings": {
+            "speed": 1.10,
+            "stability": 0.65,
+            "similarity_boost": 0.6
+        }
+    }
+    
+    response = requests.post(url, json=data, headers=headers)
+    
+    if response.status_code == 200:
+        return response.content
+    else:
+        return None
+
+# 음성 변환 엔드포인트 추가
+@app.route('/text-to-speech', methods=['POST'])
+def generate_speech():
+    text = request.json.get('text')
+    if not text:
+        return jsonify({"error": "No text provided"}), 400
+    
+    audio_content = text_to_speech(text)
+    if audio_content:
+        return send_file(
+            io.BytesIO(audio_content),
+            mimetype="audio/mpeg",
+            as_attachment=True,
+            download_name="speech.mp3"
+        )
+    else:
+        return jsonify({"error": "Failed to generate speech"}), 500
+
 @app.route('/chat', methods=['POST'])
 def chat():
     global conversation_chain, vectorstore
@@ -185,14 +234,28 @@ def chat():
     if not user_input:
         return jsonify({"error": "No message provided"}), 400
 
-    if is_inappropriate_question(user_input):
-        return jsonify({"answer": "죄송합니다. 그런 질문에는 답변하기 어렵습니다."}), 200
+    # if is_inappropriate_question(user_input):
+    #     return jsonify({"answer": "죄송합니다. 그런 질문에는 답변하기 어렵습니다."}), 200
         
     if not conversation_chain:
         conversation_chain = create_qa_chain(vectorstore)
     
     response = conversation_chain({"question": user_input})
-    return jsonify({"answer": response['answer']})
+    
+    nl = '\n'
+    # 응답 텍스트에 줄바꿈 처리 추가 및 음성 변환 버튼 추가
+    formatted_answer = (
+        f'<p><strong>NUVIX AI:</strong><br>'
+        f'{response["answer"].replace(nl, "<br>")}'
+        f'<br><br>'
+        f'<button onclick="playResponse(this.parentElement)" class="play-button">🔊 음성으로 듣기</button>'
+        f'</p>'
+    )
+    
+    return jsonify({
+        "answer": formatted_answer,
+        "raw_text": response['answer']  # 음성 변환용 원본 텍스트
+    })
 
 if __name__ == '__main__':
-    app.run(debug=True,port=5000,host='0.0.0.0')
+    app.run(debug=True,port=5500,host='0.0.0.0')

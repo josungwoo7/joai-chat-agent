@@ -3,35 +3,188 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>조아이 Multi-PDF Chat Agent</title>
+    <title>NUVXX Chat Agent</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <style>
-        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
-        #chat-container { border: 1px solid #ddd; height: 400px; overflow-y: scroll; padding: 10px; margin-bottom: 10px; }
-        #user-input { width: 70%; padding: 5px; }
-        button { padding: 5px 10px; margin: 5px; }
-        .progress-container { margin: 10px 0; }
-        #progressBar { width: 300px; height: 20px; }
-        #status { color: #666; margin-top: 5px; }
-        #pdf-list { margin-top: 20px; }
+        body { 
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #f8f9fa;
+        }
+        
+        .container {
+            max-width: 800px;
+            padding: 20px;
+        }
+        
+        #chat-container { 
+            height: 60vh;
+            overflow-y: scroll;
+            padding: 15px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            padding: 10px 15px;
+            border-radius: 15px;
+            max-width: 80%;
+        }
+        
+        .user-message {
+            background-color: #007bff;
+            color: white;
+            margin-left: auto;
+            border-radius: 15px 15px 0 15px;
+        }
+        
+        .ai-message {
+            background-color: #f1f1f1;
+            margin-right: auto;
+            border-radius: 15px 15px 15px 0;
+        }
+        
+        .play-button {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-top: 10px;
+            transition: all 0.3s ease;
+        }
+        
+        .play-button:hover {
+            background-color: #218838;
+            transform: translateY(-1px);
+        }
+        
+        .audio-player {
+            margin-top: 10px;
+            width: 100%;
+            border-radius: 20px;
+        }
+        
+        .test-tts-container {
+            display: none;
+        }
+        
+        .upload-section {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .pdf-list {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .input-group {
+            margin-bottom: 20px;
+        }
+        
+        #user-input {
+            border-radius: 20px 0 0 20px;
+            padding: 10px 15px;
+        }
+        
+        .send-button {
+            border-radius: 0 20px 20px 0 !important;
+            padding: 10px 20px !important;
+        }
+        
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        
+        .loading-content {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .spinner-border {
+            width: 3rem;
+            height: 3rem;
+        }
     </style>
 </head>
 <body>
-    <h1>조아이 Multi-PDF Chat Agent</h1>
-    <div class="progress-container">
-        <input type="file" id="pdf-upload" accept=".pdf" multiple>
-        <button onclick="uploadPDFs()">Upload PDFs</button>
-        <progress id="progressBar" value="0" max="100"></progress>
-        <div id="status">Ready to upload</div>
-    </div>
-    <div id="pdf-list">
-        <h3>Uploaded PDFs:</h3>
-        <ul id="pdf-files"></ul>
-    </div>
-    <div id="chat-container"></div>
-    <input type="text" id="user-input" placeholder="Type your message...">
-    <button onclick="sendMessage()">Send</button>
+    <div class="container">
+        <h1 class="text-center mb-4">NUVXX Chat Agent</h1>
+        
+        <!-- 알림을 표시할 영역 추가 -->
+        <div id="alert-container"></div>
+        
+        <div class="loading-overlay" id="loading-overlay">
+            <div class="loading-content">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <h5 class="mt-3 text-primary">PDF 처리 중...</h5>
+                <p class="text-muted small" id="loading-status">잠시만 기다려주세요.</p>
+            </div>
+        </div>
 
+        <div class="upload-section">
+            <div class="input-group">
+                <input type="file" class="form-control" id="pdf-upload" accept=".pdf" multiple>
+                <button class="btn btn-primary" onclick="uploadPDFs()">Upload</button>
+            </div>
+            <div class="progress mb-2">
+                <div id="progressBar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+            </div>
+            <div id="status" class="text-muted small">Ready to upload</div>
+        </div>
+
+        <div class="pdf-list">
+            <h5>Uploaded PDFs:</h5>
+            <ul id="pdf-files" class="list-group list-group-flush"></ul>
+        </div>
+
+        <div id="chat-container" class="mb-3"></div>
+
+        <div class="test-tts-container" id="tts-test-section">
+            <h5>TTS 테스트</h5>
+            <button onclick="testTTS()" class="btn btn-primary">🔊 '안녕하세요' TTS 테스트</button>
+            <div id="test-audio-container"></div>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="user-input" class="form-control" placeholder="메시지를 입력하세요...">
+            <button class="btn btn-primary send-button" onclick="sendMessage()">
+                <i class="bi bi-send"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
     <script>
         function uploadPDFs() {
             const files = $('#pdf-upload')[0].files;
@@ -39,6 +192,13 @@
                 alert('Please select PDF files');
                 return;
             }
+
+            // status 영역과 프로그레스 바 다시 표시
+            $('.progress').fadeIn();
+            $('#status').fadeIn();
+
+            // 로딩 오버레이 표시
+            $('#loading-overlay').css('display', 'flex');
 
             const formData = new FormData();
             for(let i = 0; i < files.length; i++) {
@@ -56,9 +216,11 @@
                     const percent = (e.loaded / e.total * 100).toFixed(1);
                     $('#progressBar').val(percent);
                     $('#status').text(`Uploading... ${percent}%`);
+                    $('#loading-status').text(`파일 업로드 중... ${percent}%`);
 
                     if (percent === "100.0") {
                         $('#status').text(`Please wait for Processing...`);
+                        $('#loading-status').text('PDF 문서 처리 중...');
                     }
                 }
             };
@@ -67,22 +229,30 @@
                 if(xhr.status === 200) {
                     const response = JSON.parse(xhr.responseText);
                     $('#chat-container').append(`<p><strong>System:</strong> ${response.message}</p>`);
-                    $('#status').text('Upload complete! Processing...');
                     
-                    setTimeout(() => {
-                        $('#progressBar').val(0);
-                        $('#status').text('Processing completed!');
-                        updatePDFList();  // PDF 리스트 갱신
-                    }, 2000);
+                    // upload-section과 관련 요소들 숨기기
+                    $('.upload-section').slideUp();  // 부드럽게 사라지는 효과
+                    
+                    // 로딩 오버레이 숨기기
+                    $('#loading-overlay').fadeOut();
+                    
+                    // Success Alert 표시
+                    showAlert('PDF 처리가 완료되었습니다! 🎉', 'success');
+                    
+                    // PDF 리스트 갱신
+                    updatePDFList();
                 } else {
+                    $('#loading-overlay').fadeOut();
                     $('#status').text('Upload failed!');
-                    alert('Error: ' + JSON.parse(xhr.responseText).error);
+                    // 실패 시 upload-section 유지
+                    showAlert('업로드 실패: ' + JSON.parse(xhr.responseText).error, 'danger');
                 }
             };
 
             xhr.onerror = function() {
+                $('#loading-overlay').fadeOut();
                 $('#status').text('Upload failed!');
-                alert('An error occurred during upload.');
+                showAlert('업로드 중 오류가 발생했습니다.', 'danger');
             };
 
             xhr.send(formData);
@@ -93,7 +263,12 @@
                 const pdfList = $('#pdf-files');
                 pdfList.empty();
                 data.pdfs.forEach(function(pdf) {
-                    pdfList.append(`<li>${pdf}</li>`);
+                    pdfList.append(`
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <i class="bi bi-file-pdf text-danger"></i>
+                            ${pdf}
+                        </li>
+                    `);
                 });
             });
         }
@@ -101,7 +276,11 @@
         function sendMessage() {
             const message = $('#user-input').val();
             if(message) {
-                $('#chat-container').append(`<p><strong>You:</strong> ${message}</p>`);
+                $('#chat-container').append(`
+                    <div class="message user-message">
+                        <strong>You:</strong><br>${message}
+                    </div>
+                `);
                 $('#user-input').val('');
                 
                 $.ajax({
@@ -110,15 +289,18 @@
                     contentType: 'application/json',
                     data: JSON.stringify({message: message}),
                     success: function(response) {
-                        // $('#chat-container').append(`<p><strong>AI:</strong> ${response.answer}</p>`);
-                        $('#chat-container').append(`${response.answer}</p>`);
-                        scrollToBottom();  // 여기에 함수 호출 추가
+                        const aiMessage = response.answer.replace(
+                            '<p><strong>NUVIX AI:</strong><br>',
+                            '<div class="message ai-message"><strong>NUVIX AI:</strong><br>'
+                        ).replace('</p>', '</div>');
+                        $('#chat-container').append(aiMessage);
+                        scrollToBottom();
                     },
                     error: function(xhr) {
                         alert('Error: ' + xhr.responseJSON.error);
                     }
                 });
-                scrollToBottom();  // 여기에 함수 호출 추가
+                scrollToBottom();
             }
         }
 
@@ -140,7 +322,121 @@
         // 페이지 로드 시 PDF 리스트 초기화
         $(document).ready(function() {
             updatePDFList();
+            // ESC 키로 로딩 오버레이 닫기 가능
+            $(document).keydown(function(e) {
+                if (e.keyCode === 27) { // ESC key
+                    $('#loading-overlay').fadeOut();
+                }
+            });
         });
+
+        // 음성 재생 함수 추가
+        function playResponse(element) {
+            const text = element.textContent.replace('NUVIX AI:', '').replace('🔊 음성으로 듣기', '').trim();
+            
+            console.log(text);
+
+            // 이미 생성된 오디오 플레이어가 있다면 제거
+            const existingPlayer = element.querySelector('.audio-player');
+            if (existingPlayer) {
+                existingPlayer.remove();
+                return;
+            }
+
+            // 로딩 표시
+            const playButton = element.querySelector('.play-button');
+            const originalText = playButton.textContent;
+            playButton.textContent = '🔄 변환 중...';
+            playButton.disabled = true;
+
+            $.ajax({
+                url: '/text-to-speech',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({text: text}),
+                xhrFields: {
+                    responseType: 'blob'
+                },
+                success: function(response) {
+                    const url = URL.createObjectURL(response);
+                    const audio = document.createElement('audio');
+                    audio.src = url;
+                    audio.controls = true;
+                    audio.className = 'audio-player';
+                    
+                    element.appendChild(audio);
+                    playButton.textContent = originalText;
+                    playButton.disabled = false;
+                },
+                error: function(xhr) {
+                    alert('음성 변환 중 오류가 발생했습니다.');
+                    playButton.textContent = originalText;
+                    playButton.disabled = false;
+                }
+            });
+        }
+
+        function testTTS() {
+            const testContainer = document.getElementById('test-audio-container');
+            const testButton = document.querySelector('.test-tts-button');
+            const originalText = testButton.textContent;
+            
+            // 이전 오디오 플레이어 제거
+            testContainer.innerHTML = '';
+            
+            // 버튼 상태 변경
+            testButton.textContent = '🔄 변환 중...';
+            testButton.disabled = true;
+
+            $.ajax({
+                url: '/text-to-speech',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({text: '안녕하세요'}),
+                xhrFields: {
+                    responseType: 'blob'
+                },
+                success: function(response) {
+                    const url = URL.createObjectURL(response);
+                    const audio = document.createElement('audio');
+                    audio.src = url;
+                    audio.controls = true;
+                    audio.className = 'audio-player';
+                    
+                    testContainer.appendChild(audio);
+                    testButton.textContent = originalText;
+                    testButton.disabled = false;
+                },
+                error: function(xhr) {
+                    alert('음성 변환 중 오류가 발생했습니다.');
+                    testButton.textContent = originalText;
+                    testButton.disabled = false;
+                }
+            });
+        }
+
+        // Alert 표시 함수 추가
+        function showAlert(message, type = 'success') {
+            const alertHtml = `
+                <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            `;
+            
+            // 기존 알림 제거
+            $('#alert-container').empty();
+            
+            // 새 알림 추가
+            $('#alert-container').append(alertHtml);
+            
+            // 5초 후 자동으로 알림 제거
+            setTimeout(() => {
+                $('.alert').fadeOut('slow', function() {
+                    $(this).remove();
+                });
+            }, 5000);
+        }
     </script>
 </body>
 </html>
