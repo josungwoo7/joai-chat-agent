@@ -19,6 +19,7 @@ import re
 import requests
 import io
 # from better_profanity import profanity
+import shutil
 
 app = Flask(__name__)
 
@@ -42,12 +43,16 @@ def split_text_into_documents(text):
 
 # 문서를 임베딩하고 벡터스토어에 저장
 def create_vectorstore(documents, persist_directory="./chroma_db"):
-    # embeddings = OpenAIEmbeddings()
+    embeddings = OpenAIEmbeddings()
 
-    embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-                                       model_kwargs={'device': 'cpu'},
-                                       encode_kwargs={'normalize_embeddings': True})
+    # embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    #                                    model_kwargs={'device': 'cpu'},
+    #                                    encode_kwargs={'normalize_embeddings': True})
     
+        # 기존 Chroma DB가 있다면 삭제
+    if os.path.exists(persist_directory):
+        shutil.rmtree(persist_directory)
+        
     vectorstore = Chroma.from_documents(documents, embedding=embeddings, persist_directory=persist_directory)
     vectorstore.persist()
     print("✅ 벡터스토어 생성 및 저장 완료")
@@ -251,6 +256,8 @@ def chat():
         f'<button onclick="playResponse(this.parentElement)" class="play-button">🔊 음성으로 듣기</button>'
         f'</p>'
     )
+
+    
     
     return jsonify({
         "answer": formatted_answer,
