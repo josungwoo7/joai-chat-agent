@@ -290,8 +290,8 @@
                     data: JSON.stringify({message: message}),
                     success: function(response) {
                         const aiMessage = response.answer.replace(
-                            '<p><strong>NUVIX AI:</strong><br>',
-                            '<div class="message ai-message"><strong>NUVIX AI:</strong><br>'
+                            '<p><strong>JOAI:</strong><br>',
+                            '<div class="message ai-message"><strong>JOAI:</strong><br>'
                         ).replace('</p>', '</div>');
                         $('#chat-container').append(aiMessage);
                         scrollToBottom();
@@ -332,7 +332,7 @@
 
         // 음성 재생 함수 추가
         function playResponse(element) {
-            const text = element.textContent.replace('NUVIX AI:', '').replace('🔊 음성으로 듣기', '').trim();
+            const text = element.textContent.replace('JOAI:', '').replace('🔊 음성으로 듣기', '').trim();
             
             console.log(text);
 

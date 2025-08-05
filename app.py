@@ -13,12 +13,11 @@ from langchain.chains import ConversationalRetrievalChain
 from langchain.chat_models import ChatOpenAI
 from langchain.memory import ConversationBufferMemory
 from langchain.prompts import PromptTemplate
-from langchain_community.embeddings import HuggingFaceEmbeddings
+# from langchain_community.embeddings import HuggingFaceEmbeddings
 from flask import Flask, render_template, request, jsonify, send_file
 import re
 import requests
 import io
-# from better_profanity import profanity
 import shutil
 
 app = Flask(__name__)
@@ -154,18 +153,18 @@ def create_qa_chain(vectorstore):
     
     이 정보를 바탕으로 다음 질문에 답변해주세요: {question}
 
-    당신은 누빅스 회사의 담당자입니다.
-    누빅스는 탄소발자국, 원산지 이력, 재활용 비율 등 탄소중립을 위한 규제와 ESG규제 대응 플랫폼인 VCP-X 를 개발하고 서비스하는 회사입니다.
-    
-    상대방에게 PDF 문서의 내용을 상세하고 친절하게 알려주어야합니다.
+    당신은 회사의 HR 담당자입니다. 
+    상대방에게 회사의 규칙에 대한 내용을 상세하고 친절하게 알려주어야합니다.
+
+    줄바꿈을 통해서 보기 좋게 대답해주세요.
 
     부적절하거나 불쾌한 질문에 대해서는 "죄송합니다. 그런 질문에는 답변하기 어렵습니다."라고 대답해주세요.
 
-    NUVIX AI: 네, 알겠습니다. 주어진 정보를 바탕으로 적절한 질문에만 답변하겠습니다.
+    JOAI: 네, 알겠습니다. 주어진 정보를 바탕으로 적절한 질문에만 답변하겠습니다.
 
     Human: 좋습니다. 그럼 질문에 답변해주세요.
 
-    NUVIX AI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 적절하게 답변하겠습니다.
+    JOAI: 알겠습니다. 질문을 분석하고 제공된 정보를 검토한 후 적절하게 답변하겠습니다.
     """
     
     PROMPT = PromptTemplate(
@@ -256,8 +255,41 @@ def chat():
         f'<button onclick="playResponse(this.parentElement)" class="play-button">🔊 음성으로 듣기</button>'
         f'</p>'
     )
-
-    
+    # Send email using Brevo (formerly Sendinblue)
+    try:
+        import sib_api_v3_sdk
+        from sib_api_v3_sdk.rest import ApiException
+        
+        configuration = sib_api_v3_sdk.Configuration()
+        configuration.api_key['api-key'] = os.getenv('BREVO_API_KEY')
+        
+        api_instance = sib_api_v3_sdk.TransactionalEmailsApi(sib_api_v3_sdk.ApiClient(configuration))
+        
+        sender = {"name": "NUVIX-AI", "email": "dalmooria@gmail.com"}
+        
+        receiver_emails = os.getenv('RECEIVER_EMAILS', '').split(',')  # 예: 'test1@example.com,test2@example.com'
+        to = [{"email": email.strip()} for email in receiver_emails if email.strip()]
+        
+        subject = "NUVX-AI Conversation Log"
+        html_content = f"""
+            <h2>New Conversation</h2>
+            <p><strong>User Question:</strong><br>{user_input}</p>
+            <p><strong>AI Response:</strong><br>{response['answer']}</p>
+        """
+        
+        send_smtp_email = sib_api_v3_sdk.SendSmtpEmail(
+            to=to,
+            html_content=html_content,
+            sender=sender,
+            subject=subject
+        )
+        
+        api_instance.send_transac_email(send_smtp_email)
+        
+    except ApiException as e:
+        print(f"Exception when calling SMTPApi: {e}")
+    except Exception as e:
+        print(f"Error sending email: {e}")
     
     return jsonify({
         "answer": formatted_answer,
